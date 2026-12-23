@@ -1,0 +1,177 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Off-chain lifecycle of a user-signed request.
+/// PENDING -> PROCESSING -> SUBMITTED -> EXECUTED | FAILED | EXPIRED | CANCELLED
+model Order {
+  id            String    @id @default(uuid()) @db.Uuid
+  chainId       Int       @map("chain_id")
+  wallet        String    // lowercase 0x address
+  type          OrderType
+  assetId       String?   @map("asset_id")       // 'XAU'
+  tradeId       Decimal?  @map("trade_id") @db.Decimal(78, 0)
+  acfIn         Decimal?  @map("acf_in") @db.Decimal(78, 0)
+  maxEntryPrice Decimal?  @map("max_entry_price") @db.Decimal(78, 0)
+  minPayout     Decimal?  @map("min_payout") @db.Decimal(78, 0)
+  nonce         Decimal   @db.Decimal(78, 0)
+  deadline      DateTime
+  signature     String
+  status        OrderStatus @default(PENDING)
+  failReason    String?   @map("fail_reason")
+  attempts      Int       @default(0)
+  execUsdPrice  Decimal?  @map("exec_usd_price") @db.Decimal(78, 0)
+  txHash        String?   @map("tx_hash")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@unique([chainId, wallet, nonce])
+  @@index([status, createdAt])
+  @@index([wallet, createdAt])
+  @@map("orders")
+}
+
+enum OrderType {
+  OPEN
+  CLOSE
+}
+
+enum OrderStatus {
+  PENDING
+  PROCESSING
+  SUBMITTED
+  EXECUTED
+  FAILED
+  EXPIRED
+  CANCELLED
+}
+
+/// Projection of on-chain trades. Written only by the indexer.
+model Trade {
+  chainId      Int       @map("chain_id")
+  /// lowercase TradingEngine address: a redeployed engine numbers its trades from #1 again
+  engine       String
+  tradeId      Decimal   @map("trade_id") @db.Decimal(78, 0)
+  wallet       String
+  assetId      String    @map("asset_id")
+  status       TradeStatus
+  acfIn        Decimal   @map("acf_in") @db.Decimal(78, 0)
+  units        Decimal   @db.Decimal(78, 0)
+  entryPrice   Decimal   @map("entry_price") @db.Decimal(78, 0)
+  entryUsd     Decimal   @map("entry_usd") @db.Decimal(78, 0)
+  maxPayout    Decimal   @map("max_payout") @db.Decimal(78, 0)
+  openFee      Decimal   @map("open_fee") @db.Decimal(78, 0)
+  execFeeOpen  Decimal   @map("exec_fee_open") @db.Decimal(78, 0)
+  openNonce    Decimal   @map("open_nonce") @db.Decimal(78, 0)
+  openTx       String    @map("open_tx")
+  openBlock    BigInt    @map("open_block")
+  openedAt     DateTime  @map("opened_at")
+  exitPrice    Decimal?  @map("exit_price") @db.Decimal(78, 0)
+  exitUsd      Decimal?  @map("exit_usd") @db.Decimal(78, 0)
+  payout       Decimal?  @db.Decimal(78, 0)
+  pnl          Decimal?  @db.Decimal(78, 0)
+  closeFee     Decimal?  @map("close_fee") @db.Decimal(78, 0)
+  execFeeClose Decimal?  @map("exec_fee_close") @db.Decimal(78, 0)
+  closeTx      String?   @map("close_tx")
+  closeBlock   BigInt?   @map("close_block")
+  closedAt     DateTime? @map("closed_at")
+  // Leverage and USD accounting (TradingEngine 1.0.0). Defaults keep older rows valid.
+  leverage       Int      @default(1)
+  margin         Decimal? @db.Decimal(78, 0) // ACF after the open fee
+  marginUsd      Decimal? @map("margin_usd") @db.Decimal(78, 0)
+  liquidationUsd Decimal? @map("liquidation_usd") @db.Decimal(78, 0) // 0 = 1x, never liquidated
+  entryAcfUsd    Decimal? @map("entry_acf_usd") @db.Decimal(78, 0) // ACF/USD at the buy
+  exitAcfUsd     Decimal? @map("exit_acf_usd") @db.Decimal(78, 0) // ACF/USD at the sell
+  pnlUsd         Decimal? @map("pnl_usd") @db.Decimal(78, 0) // profit/loss in USD, before the close fee
+  liquidator     String? // set when liquidated
+
+  @@id([chainId, engine, tradeId])
+  @@index([wallet, openedAt(sort: Desc)])
+  @@index([assetId, status])
+  @@map("trades")
+}
+
+enum TradeStatus {
+  OPEN
+  CLOSED
+  REFUNDED
+  LIQUIDATED
+}
+
+/// Every ACF movement in or out of the Treasury, from its events. Written only by the indexer.
+model TreasuryEntry {
+  chainId     Int      @map("chain_id")
+  txHash      String   @map("tx_hash")
+  logIndex    Int      @map("log_index")
+  treasury    String // lowercase address (the admin can switch Treasuries)
+  kind        String // FUNDED | WITHDRAWN | STAKE | PAID_SELL | PAID_REFUND | PAID_ADMIN_REFUND
+  direction   String // IN | OUT
+  account     String // funder, recipient or trader (lowercase)
+  tradeId     Decimal? @map("trade_id") @db.Decimal(78, 0)
+  assetId     String?  @map("asset_id")
+  amount      Decimal  @db.Decimal(78, 0)
+  blockNumber BigInt   @map("block_number")
+  at          DateTime
+
+  @@id([chainId, txHash, logIndex])
+  @@index([chainId, at(sort: Desc)])
+  @@index([account])
+  @@map("treasury_entries")
+}
+
+/// Raw decoded logs, for idempotency and audit.
+model ChainEvent {
+  chainId     Int      @map("chain_id")
+  txHash      String   @map("tx_hash")
+  logIndex    Int      @map("log_index")
+  blockNumber BigInt   @map("block_number")
+  eventName   String   @map("event_name")
+  payload     Json
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@id([chainId, txHash, logIndex])
+  @@map("chain_events")
+}
+
+model IndexerState {
+  chainId   Int      @map("chain_id")
+  /// lowercase TradingEngine address: each engine is indexed from its own deploy block
+  engine    String
+  lastBlock BigInt   @map("last_block")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@id([chainId, engine])
+  @@map("indexer_state")
+}
+
+model PriceTick {
+  id        BigInt   @id @default(autoincrement())
+  assetId   String   @map("asset_id")
+  usdPrice  Decimal  @map("usd_price") @db.Decimal(78, 0)
+  tickAt    DateTime @map("tick_at")
+  fetchedAt DateTime @default(now()) @map("fetched_at")
+
+  @@index([assetId, tickAt(sort: Desc)])
+  @@map("price_ticks")
+}
+
+/// OHLC candles from Twelve Data /time_series, cached so charts survive restarts and save credits.
+/// Prices are 18-decimal integers, like price_ticks.usd_price. open_time is the candle start (UTC).
+model Candle {
+  assetId   String   @map("asset_id")
+  interval  String // 1min 5min 15min 1h 4h 1day
+  openTime  DateTime @map("open_time")
+  open      Decimal  @db.Decimal(78, 0)
+  high      Decimal  @db.Decimal(78, 0)
+  low       Decimal  @db.Decimal(78, 0)
+  close     Decimal  @db.Decimal(78, 0)
+  fetchedAt DateTime @default(now()) @map("fetched_at")
+
+  @@id([assetId, interval, openTime])
+  @@map("candles")
+}

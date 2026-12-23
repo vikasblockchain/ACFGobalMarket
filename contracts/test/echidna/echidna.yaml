@@ -1,0 +1,10 @@
+# Echidna config for test/echidna/EchidnaEngine.sol (assertion mode)
+testMode: assertion
+testLimit: 200000
+seqLen: 80
+shrinkLimit: 2000
+codeSize: 0xc000            # the engine is ~22 KB; allow it in the fuzzer
+deployer: "0x30000"
+sender: ["0x10000", "0x20000"]
+corpusDir: "echidna-corpus"
+cryticArgs: ["--foundry-compile-all"]

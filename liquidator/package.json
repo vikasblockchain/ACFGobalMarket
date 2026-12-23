@@ -1,0 +1,22 @@
+{
+  "name": "acf-liquidation-bot",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Liquidation bot for the ACF TradingEngine: closes leveraged trades at the liquidation price, with prices signed by the independent price signers.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "test": "node --test src/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "viem": "^2.58.13"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^5.9.3"
+  }
+}

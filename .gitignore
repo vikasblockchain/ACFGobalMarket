@@ -1,0 +1,54 @@
+# ── secrets: never commit ──
+# private keys, the Twelve Data key, the Amoy deployer key, RPC URLs
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+*.key
+
+# ── local testing / simulation ──
+# simulation folders hold the signers' and bot's private keys and logs
+simulation/
+local-signers/
+.dev/
+amoy/deploy.log
+run.pid
+*.pid
+*.log
+backend/sql/
+frontend/.backup/
+
+# ── AI assistant files ──
+.claude/
+**/.claude/
+.agents/
+**/.agents/
+CLAUDE.md
+**/CLAUDE.md
+AGENTS.md
+**/AGENTS.md
+
+# ── build output and dependencies ──
+node_modules/
+dist/
+dist-ssr/
+*.tsbuildinfo
+coverage/
+
+# ── Foundry / security tools output ──
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+contracts/crytic-export/
+contracts/echidna-corpus/
+slither-report.json
+
+# ── editors / OS ──
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# ── Amoy testnet deployment records (kept local) ──
+amoy/

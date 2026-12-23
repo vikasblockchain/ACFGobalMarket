@@ -1,0 +1,6 @@
+cache/
+out/
+broadcast/*/31337/
+.env
+echidna-corpus/
+slither-report.json
